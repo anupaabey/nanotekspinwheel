@@ -1,21 +1,28 @@
 <!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spin Admin</title>
-<style>body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6;color:#111}main{max-width:1000px;margin:auto;padding:16px}
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6;color:#111}main{max-width:1050px;margin:auto;padding:16px}
 section{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px #0002}h2{margin-top:0}
-table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left;vertical-align:middle}
 input{padding:6px;border:1px solid #ccc;border-radius:6px;width:100%}input[type=color]{padding:0;height:32px;width:44px}input[type=checkbox]{width:auto}
-button{padding:7px 12px;border:0;border-radius:6px;background:#4f46e5;color:#fff;cursor:pointer}button.d{background:#dc2626}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.scroll{overflow-x:auto}small{color:#666}</style></head><body><main>
+button,.lb{padding:7px 12px;border:0;border-radius:6px;background:#4f46e5;color:#fff;cursor:pointer;font-size:13px;display:inline-block}button.d{background:#dc2626}.lb{background:#0f766e}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.scroll{overflow-x:auto}small{color:#666}
+.pi{width:44px;height:44px;object-fit:cover;border-radius:8px;border:1px solid #ddd;vertical-align:middle;margin-right:6px}
+.pvw{position:relative;width:min(100%,420px);margin:14px auto 22px}.pvw canvas{width:100%;display:block;border-radius:50%;box-shadow:0 0 0 6px #e5e7eb}
+.ptr{position:absolute;top:-10px;left:50%;transform:translateX(-50%);border:13px solid transparent;border-top:28px solid #facc15;z-index:2;filter:drop-shadow(0 2px 2px #0006)}</style></head><body><main>
 <section><h2>Campaign</h2><div class="row"><label>Title <input id="title" style="width:220px"></label>
 <label><input type="checkbox" id="open"> Campaign open</label><button onclick="saveSet()">Save</button></div></section>
-<section><h2>Prizes</h2><small>Chance = weight ÷ total weight of prizes still in stock. Weight 0 = never wins. Empty stock = unlimited.</small>
+<section><h2>Wheel preview</h2><small>Shows the active prizes as customers will see them, and updates as you edit below. The test spin is only a preview: nothing is saved and no prize stock is used.</small>
+<div class="pvw"><div class="ptr"></div><canvas id="pv" width="1000" height="1000" style="transition:transform 4s cubic-bezier(.12,.7,.1,1)"></canvas></div>
+<div class="row" style="justify-content:center"><button onclick="testSpin()">Test spin (preview only)</button><b id="pr"></b></div></section>
+<section><h2>Prizes</h2><small>Chance = weight ÷ total weight of prizes still in stock. Weight 0 = never wins. Empty stock = unlimited. Yellow rows have unsaved changes: click Save on that row.</small>
 <div class="scroll"><table id="pt"></table></div><br>
-<div class="row"><input id="nn" placeholder="New prize name" style="width:220px"><input type="color" id="nc" value="#e63946"><input id="nw" type="number" placeholder="Weight" style="width:90px"><input id="ns" type="number" placeholder="Stock" style="width:90px"><button onclick="addPrize()">Add prize</button></div></section>
+<div class="row"><input id="nn" placeholder="New prize name" style="width:200px"><input type="color" id="nc" value="#e63946"><input id="nw" type="number" placeholder="Weight" style="width:90px"><input id="ns" type="number" placeholder="Stock" style="width:90px">
+<img id="nt" class="pi" style="display:none" alt=""><label class="lb">Image<input type="file" accept="image/*" hidden onchange="newPick(this)"></label><button onclick="addPrize()">Add prize</button></div></section>
 <section><h2>Spins <span id="cnt"></span></h2><div class="row"><button onclick="csv()">Download CSV</button><small>Deleting a row lets that phone number spin again.</small></div>
 <div class="scroll"><table id="st"></table></div></section></main>
 <div id="login" style="display:none;position:fixed;inset:0;background:#000a;align-items:center;justify-content:center"><div style="background:#fff;padding:24px;border-radius:12px;width:300px;display:grid;gap:10px"><h3 style="margin:0">Admin login</h3><input id="lu" placeholder="Username" value="admin"><input id="lp" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')login()"><button onclick="login()">Log in</button><small id="le" style="color:#c00"></small></div></div>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let auth=sessionStorage.auth||'';
+let auth=sessionStorage.auth||'',imgs={},newImg='',pl=[];
 const hdr=()=>({'Content-Type':'application/json',Authorization:'Basic '+auth});
 function showLogin(m){$('login').style.display='flex';$('le').textContent=m||'';}
 async function api(u,m='GET',b){const r=await fetch(u,{method:m,headers:hdr(),body:b&&JSON.stringify(b)});
@@ -25,17 +32,67 @@ async function api(u,m='GET',b){const r=await fetch(u,{method:m,headers:hdr(),bo
 function login(){auth=btoa(unescape(encodeURIComponent($('lu').value+':'+$('lp').value)));sessionStorage.auth=auth;$('login').style.display='none';load().catch(()=>{});}
 async function csv(){const r=await fetch('/api?r=/admin/spins.csv',{headers:hdr()});if(!r.ok)return showLogin('Please log in');
  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='spins.csv';a.click();}
+const imgCache={};
+function getImg(src,cb){let i=imgCache[src];if(!i){i=imgCache[src]=new Image();i.onload=cb;i.src=src;}return i.complete&&i.naturalWidth?i:null;}
+function drawWheel(cv,prizes,redraw){
+ const ctx=cv.getContext('2d'),W=cv.width,R=W/2,n=prizes.length;ctx.clearRect(0,0,W,W);if(!n)return;
+ const s=2*Math.PI/n;
+ prizes.forEach((p,i)=>{
+  const a=-Math.PI/2+i*s;
+  ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-8,a,a+s);ctx.closePath();ctx.fillStyle=p.color;ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.save();ctx.translate(R,R);ctx.rotate(a+s/2);
+  let tx=R-60;
+  if(p.image){
+   const cx=R*0.78,S=Math.min(R*0.27,2*cx*Math.sin(s/2)*0.7),im=getImg(p.image,redraw);
+   ctx.save();ctx.translate(cx,0);ctx.rotate(Math.PI/2);
+   ctx.beginPath();ctx.arc(0,0,S/2+7,0,7);ctx.fillStyle='#fff';ctx.fill();
+   ctx.beginPath();ctx.arc(0,0,S/2,0,7);ctx.clip();
+   if(im){const k=Math.max(S/im.naturalWidth,S/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;ctx.drawImage(im,-w/2,-h/2,w,h);}
+   ctx.restore();tx=cx-S/2-24;
+  }
+  ctx.textAlign='right';ctx.fillStyle='#fff';ctx.shadowColor='#0007';ctx.shadowBlur=6;
+  let fs=Math.round(R*0.08);const f=()=>ctx.font='bold '+fs+'px system-ui,sans-serif';f();
+  while(ctx.measureText(p.name).width>tx-R*0.2&&fs>14){fs-=2;f();}
+  ctx.fillText(p.name,tx,fs/3);ctx.restore();
+ });
+ ctx.beginPath();ctx.arc(R,R,R*0.1,0,7);ctx.fillStyle='#fff';ctx.shadowColor='#0006';ctx.shadowBlur=14;ctx.fill();
+}
+
+const pv=$('pv');
+function preview(){pl=[...document.querySelectorAll('#pt tr[data-id]')].filter(tr=>tr.querySelector('.pa').checked)
+ .map(tr=>({name:tr.querySelector('.pn').value||'…',color:tr.querySelector('.pc').value,image:imgs[tr.dataset.id]||''}));drawWheel(pv,pl,preview);}
+function testSpin(){const n=pl.length;if(n<2)return alert('Need at least 2 active prizes');$('pr').textContent='';
+ pv.style.transition='none';pv.style.transform='rotate(0deg)';void pv.offsetWidth;pv.style.transition='transform 4s cubic-bezier(.12,.7,.1,1)';
+ const i=Math.floor(Math.random()*n),seg=360/n;pv.style.transform='rotate('+(360*5-(i+.5)*seg)+'deg)';
+ setTimeout(()=>{$('pr').textContent='Test result: '+pl[i].name;},4100);}
+function fileToData(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{
+ const k=Math.min(1,260/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
+ c.getContext('2d').drawImage(im,0,0,c.width,c.height);res(c.toDataURL('image/webp',.85));};im.onerror=rej;im.src=r.result;};r.readAsDataURL(file);});}
+async function pickImg(inp,id){const f=inp.files[0];if(!f)return;try{imgs[id]=await fileToData(f);}catch{return alert('Could not read that image');}
+ inp.value='';const t=document.querySelector('.pi[data-id="'+id+'"]');t.src=imgs[id];t.style.display='';t.closest('tr').style.background='#fffbe6';preview();}
+function rmImg(id){imgs[id]='';const t=document.querySelector('.pi[data-id="'+id+'"]');t.style.display='none';t.closest('tr').style.background='#fffbe6';preview();}
+async function newPick(inp){const f=inp.files[0];if(!f)return;try{newImg=await fileToData(f);}catch{return alert('Could not read that image');}
+ inp.value='';$('nt').src=newImg;$('nt').style.display='';}
 async function load(){const d=await api('/api?r=/admin/data');$('title').value=d.settings.title;$('open').checked=d.settings.open;
- $('pt').innerHTML='<tr><th>Active</th><th>Name</th><th>Color</th><th>Weight</th><th>Stock</th><th></th></tr>'+d.prizes.map(p=>`<tr data-id="${p.id}">
- <td><input type="checkbox" ${p.active?'checked':''}></td><td><input value="${esc(p.name)}"></td><td><input type="color" value="${esc(p.color)}"></td>
- <td><input type="number" step="any" value="${p.weight}" style="width:80px"></td><td><input type="number" value="${p.stock??''}" style="width:80px" placeholder="∞"></td>
+ imgs={};d.prizes.forEach(p=>imgs[p.id]=p.image||'');
+ $('pt').innerHTML='<tr><th>Active</th><th>Image</th><th>Name</th><th>Color</th><th>Weight</th><th>Stock</th><th></th></tr>'+d.prizes.map(p=>`<tr data-id="${p.id}">
+ <td><input class="pa" type="checkbox" ${p.active?'checked':''}></td>
+ <td><img class="pi" data-id="${p.id}" alt=""><label class="lb">Image<input type="file" accept="image/*" hidden onchange="pickImg(this,${p.id})"></label> <a href="#" onclick="rmImg(${p.id});return false">remove</a></td>
+ <td><input class="pn" value="${esc(p.name)}"></td><td><input class="pc" type="color" value="${esc(p.color)}"></td>
+ <td><input class="pw" type="number" step="any" value="${p.weight}" style="width:80px"></td><td><input class="ps" type="number" value="${p.stock??''}" style="width:80px" placeholder="∞"></td>
  <td><button onclick="savePrize(this)">Save</button> <button class="d" onclick="delPrize(${p.id})">Delete</button></td></tr>`).join('');
+ document.querySelectorAll('#pt .pi').forEach(im=>{const v=imgs[im.dataset.id];if(v)im.src=v;else im.style.display='none';});
  $('cnt').textContent='('+d.spins.length+')';
- $('st').innerHTML='<tr><th>#</th><th>Name</th><th>Phone</th><th>Prize</th><th>Time (UTC)</th><th></th></tr>'+d.spins.map(s=>`<tr><td>${s.id}</td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${esc(s.prize)}</td><td>${esc(s.created_at)}</td><td><button class="d" onclick="delSpin(${s.id})">Delete</button></td></tr>`).join('');}
+ $('st').innerHTML='<tr><th>#</th><th>Name</th><th>Phone</th><th>Prize</th><th>Time (UTC)</th><th></th></tr>'+d.spins.map(s=>`<tr><td>${s.id}</td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${esc(s.prize)}</td><td>${esc(s.created_at)}</td><td><button class="d" onclick="delSpin(${s.id})">Delete</button></td></tr>`).join('');
+ preview();}
 const saveSet=async()=>{await api('/api?r=/admin/settings','POST',{title:$('title').value,open:$('open').checked});alert('Saved');};
-const addPrize=async()=>{if(!$('nn').value.trim()){alert('Type a prize name first');$('nn').focus();return;}await api('/api?r=/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value});$('nn').value=$('nw').value=$('ns').value='';load();};
-const savePrize=async b=>{const tr=b.closest('tr'),i=tr.querySelectorAll('input');await api('/api?r=/admin/prizes/'+tr.dataset.id,'PUT',{active:i[0].checked,name:i[1].value,color:i[2].value,weight:i[3].value,stock:i[4].value});load();};
+const addPrize=async()=>{if(!$('nn').value.trim()){alert('Type a prize name first');$('nn').focus();return;}
+ await api('/api?r=/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value,image:newImg});
+ $('nn').value=$('nw').value=$('ns').value='';newImg='';$('nt').style.display='none';load();};
+const savePrize=async b=>{const tr=b.closest('tr'),g=c=>tr.querySelector(c);
+ await api('/api?r=/admin/prizes/'+tr.dataset.id,'PUT',{active:g('.pa').checked,name:g('.pn').value,color:g('.pc').value,weight:g('.pw').value,stock:g('.ps').value,image:imgs[tr.dataset.id]||''});load();};
 const delPrize=async id=>{if(confirm('Delete prize?')){await api('/api?r=/admin/prizes/'+id,'DELETE');load();}};
 const delSpin=async id=>{if(confirm('Delete this entry? That phone can spin again.')){await api('/api?r=/admin/spins/'+id,'DELETE');load();}};
+$('pt').addEventListener('input',e=>{const tr=e.target.closest('tr[data-id]');if(tr)tr.style.background='#fffbe6';preview();});
 load().catch(()=>{});
 </script></body></html>
