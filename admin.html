@@ -23,19 +23,19 @@ async function api(u,m='GET',b){const r=await fetch(u,{method:m,headers:hdr(),bo
  if(!r.ok){const e=await r.json().catch(()=>({}));alert((e.error||'Error')+' ('+r.status+')'+(e.detail?'\n\n'+e.detail:''));throw 0;}
  return r.json();}
 function login(){auth=btoa(unescape(encodeURIComponent($('lu').value+':'+$('lp').value)));sessionStorage.auth=auth;$('login').style.display='none';load().catch(()=>{});}
-async function csv(){const r=await fetch('/api/admin/spins.csv',{headers:hdr()});if(!r.ok)return showLogin('Please log in');
+async function csv(){const r=await fetch('/api?r=/admin/spins.csv',{headers:hdr()});if(!r.ok)return showLogin('Please log in');
  const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='spins.csv';a.click();}
-async function load(){const d=await api('/api/admin/data');$('title').value=d.settings.title;$('open').checked=d.settings.open;
+async function load(){const d=await api('/api?r=/admin/data');$('title').value=d.settings.title;$('open').checked=d.settings.open;
  $('pt').innerHTML='<tr><th>Active</th><th>Name</th><th>Color</th><th>Weight</th><th>Stock</th><th></th></tr>'+d.prizes.map(p=>`<tr data-id="${p.id}">
  <td><input type="checkbox" ${p.active?'checked':''}></td><td><input value="${esc(p.name)}"></td><td><input type="color" value="${esc(p.color)}"></td>
  <td><input type="number" step="any" value="${p.weight}" style="width:80px"></td><td><input type="number" value="${p.stock??''}" style="width:80px" placeholder="∞"></td>
  <td><button onclick="savePrize(this)">Save</button> <button class="d" onclick="delPrize(${p.id})">Delete</button></td></tr>`).join('');
  $('cnt').textContent='('+d.spins.length+')';
  $('st').innerHTML='<tr><th>#</th><th>Name</th><th>Phone</th><th>Prize</th><th>Time (UTC)</th><th></th></tr>'+d.spins.map(s=>`<tr><td>${s.id}</td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${esc(s.prize)}</td><td>${esc(s.created_at)}</td><td><button class="d" onclick="delSpin(${s.id})">Delete</button></td></tr>`).join('');}
-const saveSet=async()=>{await api('/api/admin/settings','POST',{title:$('title').value,open:$('open').checked});alert('Saved');};
-const addPrize=async()=>{if(!$('nn').value.trim()){alert('Type a prize name first');$('nn').focus();return;}await api('/api/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value});$('nn').value=$('nw').value=$('ns').value='';load();};
-const savePrize=async b=>{const tr=b.closest('tr'),i=tr.querySelectorAll('input');await api('/api/admin/prizes/'+tr.dataset.id,'PUT',{active:i[0].checked,name:i[1].value,color:i[2].value,weight:i[3].value,stock:i[4].value});load();};
-const delPrize=async id=>{if(confirm('Delete prize?')){await api('/api/admin/prizes/'+id,'DELETE');load();}};
-const delSpin=async id=>{if(confirm('Delete this entry? That phone can spin again.')){await api('/api/admin/spins/'+id,'DELETE');load();}};
+const saveSet=async()=>{await api('/api?r=/admin/settings','POST',{title:$('title').value,open:$('open').checked});alert('Saved');};
+const addPrize=async()=>{if(!$('nn').value.trim()){alert('Type a prize name first');$('nn').focus();return;}await api('/api?r=/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value});$('nn').value=$('nw').value=$('ns').value='';load();};
+const savePrize=async b=>{const tr=b.closest('tr'),i=tr.querySelectorAll('input');await api('/api?r=/admin/prizes/'+tr.dataset.id,'PUT',{active:i[0].checked,name:i[1].value,color:i[2].value,weight:i[3].value,stock:i[4].value});load();};
+const delPrize=async id=>{if(confirm('Delete prize?')){await api('/api?r=/admin/prizes/'+id,'DELETE');load();}};
+const delSpin=async id=>{if(confirm('Delete this entry? That phone can spin again.')){await api('/api?r=/admin/spins/'+id,'DELETE');load();}};
 if(auth)load().catch(()=>{});else showLogin();
 </script></body></html>
