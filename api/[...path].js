@@ -1,6 +1,8 @@
 const { neon } = require('@neondatabase/serverless');
-const env = process.env, pick = re => env[Object.keys(env).find(k => re.test(k)) || ''];
-const dbUrl = env.DATABASE_URL || env.POSTGRES_URL || pick(/DATABASE_URL$/) || pick(/POSTGRES_URL$/);
+const env = process.env;
+const dbKey = ['DATABASE_URL', 'POSTGRES_URL'].find(k => env[k]) ||
+  Object.keys(env).find(k => /DATABASE_URL$/.test(k) && env[k]) || Object.keys(env).find(k => /POSTGRES_URL$/.test(k) && env[k]);
+const dbUrl = dbKey && env[dbKey];
 const sql = dbUrl ? neon(dbUrl) : null;
 const q = (t, p = []) => {
   if (!sql) throw new Error('No database connected: add Neon under Storage, then redeploy');
@@ -38,9 +40,16 @@ const stockVal = v => (v === '' || v == null ? null : +v);
 module.exports = async (req, res) => {
   const json = (code, obj) => res.status(code).json(obj);
   try {
+    const p = new URL(req.url, 'http://x').pathname.replace(/\/$/, ''), m = req.method, b = req.body || {};
+    if (p === '/api/health') {   // open this in a browser to see what is wrong
+      const out = { apiRunning: true, databaseVariableFound: dbKey || false, adminPasswordSet: !!env.ADMIN_PASSWORD };
+      try { ready = ready || init().catch(e => { ready = null; throw e; }); await ready;
+        out.databaseConnected = true; out.prizesInDatabase = (await q('SELECT COUNT(*)::int c FROM prizes'))[0].c; }
+      catch (e) { out.databaseConnected = false; out.error = String(e.message).slice(0, 200); }
+      return json(200, out);
+    }
     ready = ready || init().catch(e => { ready = null; throw e; });
     await ready;
-    const p = new URL(req.url, 'http://x').pathname.replace(/\/$/, ''), m = req.method, b = req.body || {};
 
     if (p.startsWith('/api/admin') && !authed(req)) {
       return res.status(401).send('Login required');
