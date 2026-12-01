@@ -16,6 +16,7 @@ async function init() {
     weight DOUBLE PRECISION DEFAULT 1, stock INTEGER, active BOOLEAN DEFAULT TRUE)`);
   await q(`CREATE TABLE IF NOT EXISTS spins(id SERIAL PRIMARY KEY, name TEXT NOT NULL, phone TEXT UNIQUE NOT NULL,
     prize_id INTEGER, prize TEXT, ip TEXT, created_at TIMESTAMPTZ DEFAULT now())`);
+  await q('ALTER TABLE prizes ADD COLUMN IF NOT EXISTS image TEXT');
   await q('CREATE TABLE IF NOT EXISTS settings(k TEXT PRIMARY KEY, v TEXT)');
   if (!(await q('SELECT COUNT(*)::int c FROM prizes'))[0].c) {
     for (const p of [['Gift Voucher','#e63946',5,10],['Free Mouse','#f4a261',3,5],['10% Discount','#2a9d8f',20,null],
@@ -36,6 +37,7 @@ const authed = req => {
   const [u, ...p] = Buffer.from((req.headers.authorization || '').replace(/^Basic /, ''), 'base64').toString().split(':');
   return u === ADMIN_USER && p.join(':') === ADMIN_PASS;
 };
+const imgVal = v => (typeof v === 'string' && v.length < 400000 && /^(data:image\/|https:\/\/)/.test(v) ? v : null);
 const stockVal = v => (v === '' || v == null ? null : +v);
 
 module.exports = async (req, res) => {
@@ -57,7 +59,7 @@ module.exports = async (req, res) => {
       return res.status(401).send('Login required');
     }
     if (p === '/api/config') return json(200, { title: await getSet('title', 'Spin & Win'), open: (await getSet('open', '1')) === '1',
-      prizes: await q('SELECT id,name,color FROM prizes WHERE active ORDER BY id') });
+      prizes: await q('SELECT id,name,color,image FROM prizes WHERE active ORDER BY id') });
 
     if (p === '/api/spin' && m === 'POST') {
       if ((await getSet('open', '1')) !== '1') return json(403, { error: 'The campaign is closed.' });
@@ -93,14 +95,14 @@ module.exports = async (req, res) => {
     }
     if (p === '/api/admin/prizes' && m === 'POST') {
       if (!b.name) return json(400, { error: 'Name required' });
-      await q('INSERT INTO prizes(name,color,weight,stock,active) VALUES($1,$2,$3,$4,$5)',
-        [String(b.name).slice(0, 60), b.color || '#e63946', +b.weight || 0, stockVal(b.stock), b.active !== false]);
+      await q('INSERT INTO prizes(name,color,weight,stock,active,image) VALUES($1,$2,$3,$4,$5,$6)',
+        [String(b.name).slice(0, 60), b.color || '#e63946', +b.weight || 0, stockVal(b.stock), b.active !== false, imgVal(b.image)]);
       return json(200, { ok: 1 });
     }
     let mm = p.match(/^\/api\/admin\/prizes\/(\d+)$/);
     if (mm && m === 'PUT') {
-      await q('UPDATE prizes SET name=$1,color=$2,weight=$3,stock=$4,active=$5 WHERE id=$6',
-        [String(b.name).slice(0, 60), b.color, +b.weight || 0, stockVal(b.stock), !!b.active, +mm[1]]);
+      await q('UPDATE prizes SET name=$1,color=$2,weight=$3,stock=$4,active=$5,image=$6 WHERE id=$7',
+        [String(b.name).slice(0, 60), b.color, +b.weight || 0, stockVal(b.stock), !!b.active, imgVal(b.image), +mm[1]]);
       return json(200, { ok: 1 });
     }
     if (mm && m === 'DELETE') { await q('DELETE FROM prizes WHERE id=$1', [+mm[1]]); return json(200, { ok: 1 }); }
