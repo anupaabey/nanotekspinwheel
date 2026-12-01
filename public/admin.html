@@ -1,0 +1,41 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Spin Admin</title>
+<style>body{font-family:system-ui,sans-serif;margin:0;background:#f3f4f6;color:#111}main{max-width:1000px;margin:auto;padding:16px}
+section{background:#fff;border-radius:12px;padding:16px;margin-bottom:16px;box-shadow:0 1px 4px #0002}h2{margin-top:0}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:6px;border-bottom:1px solid #eee;text-align:left}
+input{padding:6px;border:1px solid #ccc;border-radius:6px;width:100%}input[type=color]{padding:0;height:32px;width:44px}input[type=checkbox]{width:auto}
+button{padding:7px 12px;border:0;border-radius:6px;background:#4f46e5;color:#fff;cursor:pointer}button.d{background:#dc2626}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.scroll{overflow-x:auto}small{color:#666}</style></head><body><main>
+<section><h2>Campaign</h2><div class="row"><label>Title <input id="title" style="width:220px"></label>
+<label><input type="checkbox" id="open"> Campaign open</label><button onclick="saveSet()">Save</button></div></section>
+<section><h2>Prizes</h2><small>Chance = weight ÷ total weight of prizes still in stock. Weight 0 = never wins. Empty stock = unlimited.</small>
+<div class="scroll"><table id="pt"></table></div><br>
+<div class="row"><input id="nn" placeholder="New prize name" style="width:220px"><input type="color" id="nc" value="#e63946"><input id="nw" type="number" placeholder="Weight" style="width:90px"><input id="ns" type="number" placeholder="Stock" style="width:90px"><button onclick="addPrize()">Add prize</button></div></section>
+<section><h2>Spins <span id="cnt"></span></h2><div class="row"><button onclick="csv()">Download CSV</button><small>Deleting a row lets that phone number spin again.</small></div>
+<div class="scroll"><table id="st"></table></div></section></main>
+<div id="login" style="display:none;position:fixed;inset:0;background:#000a;align-items:center;justify-content:center"><div style="background:#fff;padding:24px;border-radius:12px;width:300px;display:grid;gap:10px"><h3 style="margin:0">Admin login</h3><input id="lu" placeholder="Username" value="admin"><input id="lp" type="password" placeholder="Password" onkeydown="if(event.key==='Enter')login()"><button onclick="login()">Log in</button><small id="le" style="color:#c00"></small></div></div>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let auth=sessionStorage.auth||'';
+const hdr=()=>({'Content-Type':'application/json',Authorization:'Basic '+auth});
+function showLogin(m){$('login').style.display='flex';$('le').textContent=m||'';}
+async function api(u,m='GET',b){const r=await fetch(u,{method:m,headers:hdr(),body:b&&JSON.stringify(b)});
+ if(r.status==401){showLogin(auth?'Wrong username or password':'');throw 0;}
+ if(!r.ok){const e=await r.json().catch(()=>({}));alert((e.error||'Error')+' ('+r.status+')'+(e.detail?'\n\n'+e.detail:''));throw 0;}
+ return r.json();}
+function login(){auth=btoa(unescape(encodeURIComponent($('lu').value+':'+$('lp').value)));sessionStorage.auth=auth;$('login').style.display='none';load().catch(()=>{});}
+async function csv(){const r=await fetch('/api?r=/admin/spins.csv',{headers:hdr()});if(!r.ok)return showLogin('Please log in');
+ const a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download='spins.csv';a.click();}
+async function load(){const d=await api('/api?r=/admin/data');$('title').value=d.settings.title;$('open').checked=d.settings.open;
+ $('pt').innerHTML='<tr><th>Active</th><th>Name</th><th>Color</th><th>Weight</th><th>Stock</th><th></th></tr>'+d.prizes.map(p=>`<tr data-id="${p.id}">
+ <td><input type="checkbox" ${p.active?'checked':''}></td><td><input value="${esc(p.name)}"></td><td><input type="color" value="${esc(p.color)}"></td>
+ <td><input type="number" step="any" value="${p.weight}" style="width:80px"></td><td><input type="number" value="${p.stock??''}" style="width:80px" placeholder="∞"></td>
+ <td><button onclick="savePrize(this)">Save</button> <button class="d" onclick="delPrize(${p.id})">Delete</button></td></tr>`).join('');
+ $('cnt').textContent='('+d.spins.length+')';
+ $('st').innerHTML='<tr><th>#</th><th>Name</th><th>Phone</th><th>Prize</th><th>Time (UTC)</th><th></th></tr>'+d.spins.map(s=>`<tr><td>${s.id}</td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${esc(s.prize)}</td><td>${esc(s.created_at)}</td><td><button class="d" onclick="delSpin(${s.id})">Delete</button></td></tr>`).join('');}
+const saveSet=async()=>{await api('/api?r=/admin/settings','POST',{title:$('title').value,open:$('open').checked});alert('Saved');};
+const addPrize=async()=>{if(!$('nn').value.trim()){alert('Type a prize name first');$('nn').focus();return;}await api('/api?r=/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value});$('nn').value=$('nw').value=$('ns').value='';load();};
+const savePrize=async b=>{const tr=b.closest('tr'),i=tr.querySelectorAll('input');await api('/api?r=/admin/prizes/'+tr.dataset.id,'PUT',{active:i[0].checked,name:i[1].value,color:i[2].value,weight:i[3].value,stock:i[4].value});load();};
+const delPrize=async id=>{if(confirm('Delete prize?')){await api('/api?r=/admin/prizes/'+id,'DELETE');load();}};
+const delSpin=async id=>{if(confirm('Delete this entry? That phone can spin again.')){await api('/api?r=/admin/spins/'+id,'DELETE');load();}};
+load().catch(()=>{});
+</script></body></html>
