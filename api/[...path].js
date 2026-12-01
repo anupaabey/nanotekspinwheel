@@ -38,7 +38,6 @@ module.exports = async (req, res) => {
     const p = new URL(req.url, 'http://x').pathname.replace(/\/$/, ''), m = req.method, b = req.body || {};
 
     if (p.startsWith('/api/admin') && !authed(req)) {
-      res.setHeader('WWW-Authenticate', 'Basic realm="Spin Admin"');
       return res.status(401).send('Login required');
     }
     if (p === '/api/config') return json(200, { title: await getSet('title', 'Spin & Win'), open: (await getSet('open', '1')) === '1',
