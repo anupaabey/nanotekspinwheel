@@ -98,5 +98,5 @@ module.exports = async (req, res) => {
       return res.status(200).send('Name,Phone,Prize,Time\n' + rows.map(r => [r.name, r.phone, r.prize, r.created_at].map(c).join(',')).join('\n'));
     }
     return json(404, { error: 'Not found' });
-  } catch (e) { console.error(e); return json(500, { error: 'Server error' }); }
+  } catch (e) { console.error(e); return json(500, { error: 'Server error', detail: authed(req) ? String(e.message).slice(0, 300) : undefined }); }
 };
