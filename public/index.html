@@ -2,45 +2,72 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Spin & Win</title>
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0f172a,#312e81);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:20px}
-h1{margin:8px 0 16px;text-align:center}
-.wrap{position:relative;width:min(88vw,420px);aspect-ratio:1}
-canvas{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 8px #fff3,0 10px 40px #0008;transition:transform 5.5s cubic-bezier(.12,.7,.1,1)}
-.pointer{position:absolute;top:-14px;left:50%;transform:translateX(-50%);width:0;height:0;border:16px solid transparent;border-top:34px solid #facc15;filter:drop-shadow(0 2px 3px #0008);z-index:2}
-.hub{position:absolute;inset:0;margin:auto;width:56px;height:56px;border-radius:50%;background:#fff;box-shadow:0 2px 10px #0006}
-form{margin-top:26px;width:min(92vw,420px);display:grid;gap:10px}
-input,button{font:inherit;padding:14px;border-radius:12px;border:0;width:100%}
-button{background:#facc15;color:#111;font-weight:700;cursor:pointer}button:disabled{opacity:.5}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:linear-gradient(160deg,#0f172a,#312e81);color:#fff;min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:16px}
+h1{margin:6px 0 22px;text-align:center;font-size:clamp(1.6rem,4vw,2.6rem)}
+.wrap{position:relative;width:min(96vw,780px);aspect-ratio:1}
+canvas{width:100%;height:100%;border-radius:50%;box-shadow:0 0 0 10px #fff3,0 14px 50px #000a;transition:transform 5.5s cubic-bezier(.12,.7,.1,1)}
+.pointer{position:absolute;top:-18px;left:50%;transform:translateX(-50%);width:0;height:0;border:22px solid transparent;border-top:46px solid #facc15;filter:drop-shadow(0 3px 4px #0009);z-index:2}
+form{margin:30px 0 20px;width:min(94vw,520px);display:grid;gap:12px}
+input,button{font:inherit;padding:16px;border-radius:12px;border:0;width:100%;font-size:1.1rem}
+button{background:#facc15;color:#111;font-weight:800;cursor:pointer}button:disabled{opacity:.5}
 #msg{min-height:24px;text-align:center;color:#fecaca}
-#modal{position:fixed;inset:0;background:#000a;display:none;align-items:center;justify-content:center;padding:20px}
-#modal div{background:#fff;color:#111;border-radius:20px;padding:30px;text-align:center;max-width:380px}
-#modal h2{margin:0 0 8px}#modal p{font-size:1.5rem;font-weight:800;margin:10px 0 20px}
+#modal{position:fixed;inset:0;background:#000b;display:none;align-items:center;justify-content:center;padding:20px;z-index:5}
+#modal div{background:#fff;color:#111;border-radius:22px;padding:30px;text-align:center;max-width:420px;width:100%}
+#modal h2{margin:0 0 8px}#modal p{font-size:1.7rem;font-weight:800;margin:10px 0 20px}
+#mimg{display:none;max-width:220px;max-height:180px;margin:10px auto;border-radius:14px}
 </style></head><body>
 <h1 id="title">Spin & Win</h1>
-<div class="wrap"><div class="pointer"></div><canvas id="c" width="840" height="840"></canvas><div class="hub"></div></div>
+<div class="wrap"><div class="pointer"></div><canvas id="c" width="1400" height="1400"></canvas></div>
 <form id="f">
  <input id="name" placeholder="Your name" autocomplete="name" required>
  <input id="phone" placeholder="Phone number (e.g. 0771234567)" inputmode="tel" autocomplete="tel" required>
  <button id="go">SPIN</button><div id="msg"></div>
 </form>
-<div id="modal"><div><h2 id="mh">🎉 Congratulations!</h2><span id="mn"></span><p id="mp"></p><button onclick="again()">OK</button></div></div>
+<div id="modal"><div><h2>🎉 Congratulations!</h2><img id="mimg" alt=""><p id="mp"></p><button onclick="again()">OK</button></div></div>
 <script>
-const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d');let prizes=[];
-function draw(){const n=prizes.length,s=2*Math.PI/n,R=cv.width/2;ctx.clearRect(0,0,cv.width,cv.height);
- prizes.forEach((p,i)=>{const a=-Math.PI/2+i*s;ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-6,a,a+s);ctx.fillStyle=p.color;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();
-  ctx.save();ctx.translate(R,R);ctx.rotate(a+s/2);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='bold 34px system-ui';
-  let t=p.name;if(t.length>18)t=t.slice(0,17)+'…';ctx.fillText(t,R-40,12);ctx.restore();});}
-async function init(){let c;try{const r=await fetch('/api?r=/config');c=await r.json();if(!r.ok||!c.prizes)throw new Error(c.detail||'x');}catch(e){$('msg').textContent='Could not load the wheel. '+(e.message!=='x'?e.message:'Please try again later.');$('go').disabled=true;return;}prizes=c.prizes;$('title').textContent=c.title;document.title=c.title;draw();
- if(prizes.length<2){$('go').disabled=true;$('msg').textContent='No prizes set up yet (add at least 2 in /admin).';return;}
+const $=id=>document.getElementById(id),cv=$('c');let prizes=[];
+const imgCache={};
+function getImg(src,cb){let i=imgCache[src];if(!i){i=imgCache[src]=new Image();i.onload=cb;i.src=src;}return i.complete&&i.naturalWidth?i:null;}
+function drawWheel(cv,prizes,redraw){
+ const ctx=cv.getContext('2d'),W=cv.width,R=W/2,n=prizes.length;ctx.clearRect(0,0,W,W);if(!n)return;
+ const s=2*Math.PI/n;
+ prizes.forEach((p,i)=>{
+  const a=-Math.PI/2+i*s;
+  ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-8,a,a+s);ctx.closePath();ctx.fillStyle=p.color;ctx.fill();ctx.lineWidth=6;ctx.strokeStyle='#fff';ctx.stroke();
+  ctx.save();ctx.translate(R,R);ctx.rotate(a+s/2);
+  let tx=R-60;
+  if(p.image){
+   const cx=R*0.78,S=Math.min(R*0.27,2*cx*Math.sin(s/2)*0.7),im=getImg(p.image,redraw);
+   ctx.save();ctx.translate(cx,0);ctx.rotate(Math.PI/2);
+   ctx.beginPath();ctx.arc(0,0,S/2+7,0,7);ctx.fillStyle='#fff';ctx.fill();
+   ctx.beginPath();ctx.arc(0,0,S/2,0,7);ctx.clip();
+   if(im){const k=Math.max(S/im.naturalWidth,S/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;ctx.drawImage(im,-w/2,-h/2,w,h);}
+   ctx.restore();tx=cx-S/2-24;
+  }
+  ctx.textAlign='right';ctx.fillStyle='#fff';ctx.shadowColor='#0007';ctx.shadowBlur=6;
+  let fs=Math.round(R*0.08);const f=()=>ctx.font='bold '+fs+'px system-ui,sans-serif';f();
+  while(ctx.measureText(p.name).width>tx-R*0.2&&fs>14){fs-=2;f();}
+  ctx.fillText(p.name,tx,fs/3);ctx.restore();
+ });
+ ctx.beginPath();ctx.arc(R,R,R*0.1,0,7);ctx.fillStyle='#fff';ctx.shadowColor='#0006';ctx.shadowBlur=14;ctx.fill();
+}
+const redraw=()=>drawWheel(cv,prizes,redraw);
+async function init(){
+ let c;try{const r=await fetch('/api?r=/config');c=await r.json();if(!r.ok||!c.prizes)throw new Error(c.detail||'x');}
+ catch(e){$('msg').textContent='Could not load the wheel. '+(e.message!=='x'?e.message:'Please try again later.');$('go').disabled=true;return;}
+ prizes=c.prizes;$('title').textContent=c.title;document.title=c.title;redraw();
+ if(prizes.length<2){$('go').disabled=true;$('msg').textContent='No prizes set up yet (add at least 2 in the admin page).';return;}
  if(!c.open){$('go').disabled=true;$('msg').textContent='This campaign is closed.';}
- }
+}
 $('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('msg').textContent='';
  const r=await fetch('/api?r=/spin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('name').value,phone:$('phone').value})});
  const d=await r.json();
  if(!r.ok){$('msg').textContent=d.error||'Something went wrong';$('go').disabled=false;return;}
  const i=prizes.findIndex(p=>p.id===d.prizeId),seg=360/prizes.length,jitter=(Math.random()-.5)*seg*.7;
  cv.style.transform=`rotate(${360*7-(i+.5)*seg+jitter}deg)`;
- setTimeout(()=>{$('mp').textContent=d.prize;modal.style.display='flex';$('msg').textContent='Thanks for playing!';},5700);};
+ setTimeout(()=>{const im=$('mimg'),pz=prizes[i];$('mp').textContent=d.prize;
+  if(pz&&pz.image){im.src=pz.image;im.style.display='block';}else im.style.display='none';
+  modal.style.display='flex';},5700);};
 function again(){modal.style.display='none';$('name').value='';$('phone').value='';$('msg').textContent='';$('go').disabled=false;
  cv.style.transition='none';cv.style.transform='rotate(0deg)';void cv.offsetWidth;cv.style.transition='';init();}
 init();
