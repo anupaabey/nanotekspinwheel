@@ -1,6 +1,11 @@
 const { neon } = require('@neondatabase/serverless');
-const sql = neon(process.env.DATABASE_URL);
-const q = (t, p = []) => sql.query(t, p);
+const env = process.env, pick = re => env[Object.keys(env).find(k => re.test(k)) || ''];
+const dbUrl = env.DATABASE_URL || env.POSTGRES_URL || pick(/DATABASE_URL$/) || pick(/POSTGRES_URL$/);
+const sql = dbUrl ? neon(dbUrl) : null;
+const q = (t, p = []) => {
+  if (!sql) throw new Error('No database connected: add Neon under Storage, then redeploy');
+  return sql.query(t, p);
+};
 const ADMIN_USER = process.env.ADMIN_USER || 'admin', ADMIN_PASS = process.env.ADMIN_PASSWORD || 'changeme';
 
 let ready;
@@ -98,5 +103,5 @@ module.exports = async (req, res) => {
       return res.status(200).send('Name,Phone,Prize,Time\n' + rows.map(r => [r.name, r.phone, r.prize, r.created_at].map(c).join(',')).join('\n'));
     }
     return json(404, { error: 'Not found' });
-  } catch (e) { console.error(e); return json(500, { error: 'Server error', detail: authed(req) ? String(e.message).slice(0, 300) : undefined }); }
+  } catch (e) { console.error(e); return json(500, { error: 'Server error', detail: authed(req) || /^No database/.test(e.message) ? String(e.message).slice(0, 300) : undefined }); }
 };
