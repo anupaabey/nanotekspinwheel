@@ -20,7 +20,7 @@ const hdr=()=>({'Content-Type':'application/json',Authorization:'Basic '+auth});
 function showLogin(m){$('login').style.display='flex';$('le').textContent=m||'';}
 async function api(u,m='GET',b){const r=await fetch(u,{method:m,headers:hdr(),body:b&&JSON.stringify(b)});
  if(r.status==401){showLogin(auth?'Wrong username or password':'');throw 0;}
- if(!r.ok){alert('Server error ('+r.status+'). Check DATABASE_URL in Vercel settings.');throw 0;}
+ if(!r.ok){const e=await r.json().catch(()=>({}));alert((e.error||'Error')+' ('+r.status+')'+(e.detail?'\n\n'+e.detail:''));throw 0;}
  return r.json();}
 function login(){auth=btoa(unescape(encodeURIComponent($('lu').value+':'+$('lp').value)));sessionStorage.auth=auth;$('login').style.display='none';load().catch(()=>{});}
 async function csv(){const r=await fetch('/api/admin/spins.csv',{headers:hdr()});if(!r.ok)return showLogin('Please log in');
@@ -33,7 +33,7 @@ async function load(){const d=await api('/api/admin/data');$('title').value=d.se
  $('cnt').textContent='('+d.spins.length+')';
  $('st').innerHTML='<tr><th>#</th><th>Name</th><th>Phone</th><th>Prize</th><th>Time (UTC)</th><th></th></tr>'+d.spins.map(s=>`<tr><td>${s.id}</td><td>${esc(s.name)}</td><td>${esc(s.phone)}</td><td>${esc(s.prize)}</td><td>${esc(s.created_at)}</td><td><button class="d" onclick="delSpin(${s.id})">Delete</button></td></tr>`).join('');}
 const saveSet=async()=>{await api('/api/admin/settings','POST',{title:$('title').value,open:$('open').checked});alert('Saved');};
-const addPrize=async()=>{if(!$('nn').value)return;await api('/api/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value});$('nn').value=$('nw').value=$('ns').value='';load();};
+const addPrize=async()=>{if(!$('nn').value.trim()){alert('Type a prize name first');$('nn').focus();return;}await api('/api/admin/prizes','POST',{name:$('nn').value,color:$('nc').value,weight:$('nw').value||1,stock:$('ns').value});$('nn').value=$('nw').value=$('ns').value='';load();};
 const savePrize=async b=>{const tr=b.closest('tr'),i=tr.querySelectorAll('input');await api('/api/admin/prizes/'+tr.dataset.id,'PUT',{active:i[0].checked,name:i[1].value,color:i[2].value,weight:i[3].value,stock:i[4].value});load();};
 const delPrize=async id=>{if(confirm('Delete prize?')){await api('/api/admin/prizes/'+id,'DELETE');load();}};
 const delSpin=async id=>{if(confirm('Delete this entry? That phone can spin again.')){await api('/api/admin/spins/'+id,'DELETE');load();}};
