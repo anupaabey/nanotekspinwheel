@@ -30,7 +30,8 @@ function draw(){const n=prizes.length,s=2*Math.PI/n,R=cv.width/2;ctx.clearRect(0
  prizes.forEach((p,i)=>{const a=-Math.PI/2+i*s;ctx.beginPath();ctx.moveTo(R,R);ctx.arc(R,R,R-6,a,a+s);ctx.fillStyle=p.color;ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=4;ctx.stroke();
   ctx.save();ctx.translate(R,R);ctx.rotate(a+s/2);ctx.textAlign='right';ctx.fillStyle='#fff';ctx.font='bold 34px system-ui';
   let t=p.name;if(t.length>18)t=t.slice(0,17)+'…';ctx.fillText(t,R-40,12);ctx.restore();});}
-async function init(){const c=await (await fetch('/api/config')).json();prizes=c.prizes;$('title').textContent=c.title;document.title=c.title;draw();
+async function init(){let c;try{const r=await fetch('/api/config');c=await r.json();if(!r.ok||!c.prizes)throw new Error(c.detail||'x');}catch(e){$('msg').textContent='Could not load the wheel. '+(e.message!=='x'?e.message:'Please try again later.');$('go').disabled=true;return;}prizes=c.prizes;$('title').textContent=c.title;document.title=c.title;draw();
+ if(prizes.length<2){$('go').disabled=true;$('msg').textContent='No prizes set up yet (add at least 2 in /admin).';return;}
  if(!c.open){$('go').disabled=true;$('msg').textContent='This campaign is closed.';}
  if(localStorage.spun){$('msg').textContent='You have already spun. Thank you!';$('go').disabled=true;}}
 $('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('msg').textContent='';
