@@ -23,7 +23,7 @@ button{background:#facc15;color:#111;font-weight:700;cursor:pointer}button:disab
  <input id="phone" placeholder="Phone number (e.g. 0771234567)" inputmode="tel" autocomplete="tel" required>
  <button id="go">SPIN</button><div id="msg"></div>
 </form>
-<div id="modal"><div><h2 id="mh">🎉 Congratulations!</h2><span id="mn"></span><p id="mp"></p><button onclick="modal.style.display='none'">OK</button></div></div>
+<div id="modal"><div><h2 id="mh">🎉 Congratulations!</h2><span id="mn"></span><p id="mp"></p><button onclick="again()">OK</button></div></div>
 <script>
 const $=id=>document.getElementById(id),cv=$('c'),ctx=cv.getContext('2d');let prizes=[];
 function draw(){const n=prizes.length,s=2*Math.PI/n,R=cv.width/2;ctx.clearRect(0,0,cv.width,cv.height);
@@ -33,13 +33,15 @@ function draw(){const n=prizes.length,s=2*Math.PI/n,R=cv.width/2;ctx.clearRect(0
 async function init(){let c;try{const r=await fetch('/api?r=/config');c=await r.json();if(!r.ok||!c.prizes)throw new Error(c.detail||'x');}catch(e){$('msg').textContent='Could not load the wheel. '+(e.message!=='x'?e.message:'Please try again later.');$('go').disabled=true;return;}prizes=c.prizes;$('title').textContent=c.title;document.title=c.title;draw();
  if(prizes.length<2){$('go').disabled=true;$('msg').textContent='No prizes set up yet (add at least 2 in /admin).';return;}
  if(!c.open){$('go').disabled=true;$('msg').textContent='This campaign is closed.';}
- if(localStorage.spun){$('msg').textContent='You have already spun. Thank you!';$('go').disabled=true;}}
+ }
 $('f').onsubmit=async e=>{e.preventDefault();$('go').disabled=true;$('msg').textContent='';
  const r=await fetch('/api?r=/spin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:$('name').value,phone:$('phone').value})});
  const d=await r.json();
- if(!r.ok){$('msg').textContent=d.error||'Something went wrong';if(r.status==409)localStorage.spun=1;else $('go').disabled=false;return;}
- localStorage.spun=1;const i=prizes.findIndex(p=>p.id===d.prizeId),seg=360/prizes.length,jitter=(Math.random()-.5)*seg*.7;
+ if(!r.ok){$('msg').textContent=d.error||'Something went wrong';$('go').disabled=false;return;}
+ const i=prizes.findIndex(p=>p.id===d.prizeId),seg=360/prizes.length,jitter=(Math.random()-.5)*seg*.7;
  cv.style.transform=`rotate(${360*7-(i+.5)*seg+jitter}deg)`;
  setTimeout(()=>{$('mp').textContent=d.prize;modal.style.display='flex';$('msg').textContent='Thanks for playing!';},5700);};
+function again(){modal.style.display='none';$('name').value='';$('phone').value='';$('msg').textContent='';$('go').disabled=false;
+ cv.style.transition='none';cv.style.transform='rotate(0deg)';void cv.offsetWidth;cv.style.transition='';init();}
 init();
 </script></body></html>
